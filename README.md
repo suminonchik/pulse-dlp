@@ -31,7 +31,7 @@ yt-dlp STUDIO takes a different approach:
 ## Getting Started
 
 ### Pre-built Binary
-Download the latest portable archive from [Releases](https://github.com/YOUR_USERNAME/yt-dlp-studio/releases).
+Download the latest portable archive from [Releases](https://github.com/suminonchik/yt-dlp-studio/releases).
 Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `yt-dlp-Studio.exe`.
 
 ### Building from Source
@@ -45,7 +45,7 @@ Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `yt-dlp
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/yt-dlp-studio.git
+   git clone https://github.com/suminonchik/yt-dlp-studio.git
    cd yt-dlp-studio
    ```
 
