@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build Outputs & Generated Binaries
+dist/
+dist-electron/
+dist-ssr/
+build/win-unpacked/
+yt-dlp-Studio.exe
+*.exe
+
+# Large 3rd-party binaries (downloaded separately or via releases)
+ffmpeg.exe
+yt-dlp.exe
+ffprobe.exe
+
+# Local backups & archives
+*.zip
+*.tar.gz
+*.7z
+
+# Internal / Agent logs & reports
+.report.json
+AGENTS.md
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editor & OS files
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.DS_Store
+Thumbs.db
+Desktop.ini
