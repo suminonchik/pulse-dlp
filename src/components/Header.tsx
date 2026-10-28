@@ -16,8 +16,8 @@ function Logo() {
         </svg>
       </div>
       <div className="leading-none">
-        <div className="text-[15px] font-semibold tracking-tight text-white">yt-dlp</div>
-        <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted">studio</div>
+        <div className="text-[15px] font-semibold tracking-tight text-white">Pulse</div>
+        <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted">DLP</div>
       </div>
     </div>
   );

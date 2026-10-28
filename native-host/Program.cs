@@ -19,13 +19,13 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("yt-dlp STUDIO")]
-[assembly: AssemblyProduct("yt-dlp STUDIO")]
+[assembly: AssemblyTitle("Pulse DLP")]
+[assembly: AssemblyProduct("Pulse DLP")]
 [assembly: AssemblyDescription("Expressive desktop GUI for yt-dlp (Native WebView2 Host)")]
 [assembly: AssemblyVersion("0.1.0.0")]
 [assembly: AssemblyFileVersion("0.1.0.0")]
 
-namespace YtDlpStudio
+namespace PulseDlp
 {
     internal static class Program
     {
@@ -62,7 +62,7 @@ namespace YtDlpStudio
             }
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string appBaseData = Path.Combine(localAppData, "yt-dlp-Studio");
+            string appBaseData = Path.Combine(localAppData, "Pulse-DLP");
             RuntimeDir = Path.Combine(appBaseData, "runtime");
             UserDataDir = Path.Combine(appBaseData, "WebView2Data");
 
@@ -310,7 +310,7 @@ namespace YtDlpStudio
             _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
 
-            Text = "yt-dlp STUDIO";
+            Text = "Pulse DLP";
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -442,7 +442,7 @@ namespace YtDlpStudio
                 settings.IsGeneralAutofillEnabled = false;
                 settings.IsPasswordAutosaveEnabled = false;
 
-                _webView.CoreWebView2.AddWebResourceRequestedFilter("https://app.ytdlp.local/*", CoreWebView2WebResourceContext.All);
+                _webView.CoreWebView2.AddWebResourceRequestedFilter("https://app.pulsedlp.local/*", CoreWebView2WebResourceContext.All);
                 _webView.CoreWebView2.WebResourceRequested += OnWebResourceRequested;
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
                 _webView.CoreWebView2.NewWindowRequested += (s, e) =>
@@ -493,14 +493,14 @@ namespace YtDlpStudio
                 }
                 else
                 {
-                    _webView.CoreWebView2.Navigate("https://app.ytdlp.local/index.html");
+                    _webView.CoreWebView2.Navigate("https://app.pulsedlp.local/index.html");
                 }
             }
             catch (Exception ex)
             {
                 MessageBox.Show(
                     "Не удалось инициализировать системный компонент Microsoft Edge WebView2:\n\n" + ex.Message,
-                    "yt-dlp STUDIO",
+                    "Pulse DLP",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
                 Close();
@@ -512,7 +512,7 @@ namespace YtDlpStudio
             try
             {
                 Uri uri = new Uri(e.Request.Uri);
-                if (!string.Equals(uri.Host, "app.ytdlp.local", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(uri.Host, "app.pulsedlp.local", StringComparison.OrdinalIgnoreCase))
                     return;
 
                 string rawPath = uri.AbsolutePath != null ? uri.AbsolutePath : "/";

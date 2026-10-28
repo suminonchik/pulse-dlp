@@ -34,8 +34,8 @@ if (-not (Test-Path $indexHtml)) {
     throw "dist/index.html not found! Run Vite build first."
 }
 
-$outRootExe = Join-Path $ProjectRoot "yt-dlp-Studio.exe"
-$outPortableExe = Join-Path $distDir "yt-dlp-Studio-Portable.exe"
+$outRootExe = Join-Path $ProjectRoot "Pulse-DLP.exe"
+$outPortableExe = Join-Path $distDir "Pulse-DLP-Portable.exe"
 $iconPath = Join-Path $ProjectRoot "build\icon.ico"
 
 Write-Host "[2/3] Compiling native C# + WebView2 executable..." -ForegroundColor Cyan
@@ -81,10 +81,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "C# compilation failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "[3/3] Updating dist\yt-dlp-Studio-Portable.exe..." -ForegroundColor Cyan
+Write-Host "[3/3] Updating dist\Pulse-DLP-Portable.exe..." -ForegroundColor Cyan
 Copy-Item -Path $outRootExe -Destination $outPortableExe -Force
 
-$desktopPortable = Join-Path ([Environment]::GetFolderPath("Desktop")) "yt-dlp-Studio-Portable.exe"
+$desktopPortable = Join-Path ([Environment]::GetFolderPath("Desktop")) "Pulse-DLP-Portable.exe"
 if (Test-Path $desktopPortable) {
     try {
         Copy-Item -Path $outRootExe -Destination $desktopPortable -Force -ErrorAction Stop

@@ -1,14 +1,14 @@
-# yt-dlp STUDIO
+# Pulse DLP
 
 A lightweight Windows desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp), built with React and a native C# / WebView2 host instead of Electron.
 
-![yt-dlp STUDIO Preview](preview.png)
+![Pulse DLP Preview](preview.png)
 
 ## Overview
 
 Most modern desktop wrappers rely on Electron, which bundles an entire Chromium browser and Node.js runtime into the application package (~130-150 MB binary, 200+ MB idle RAM).
 
-yt-dlp STUDIO takes a different approach:
+Pulse DLP takes a different approach:
 - Frontend: React 18, Tailwind CSS, Framer Motion.
 - Host: A lightweight C# wrapper compiled against the system .NET Framework 4.8 and Microsoft Edge WebView2 runtime.
 - Web assets and loader libraries are embedded directly into the executable and served in-memory.
@@ -31,8 +31,8 @@ yt-dlp STUDIO takes a different approach:
 ## Getting Started
 
 ### Pre-built Binary
-Download the latest portable archive from [Releases](https://github.com/suminonchik/yt-dlp-studio/releases).
-Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `yt-dlp-Studio.exe`.
+Download the latest portable archive from [Releases](https://github.com/suminonchik/pulse-dlp/releases).
+Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `Pulse-DLP.exe`.
 
 ### Building from Source
 
@@ -45,8 +45,8 @@ Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `yt-dlp
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/suminonchik/yt-dlp-studio.git
-   cd yt-dlp-studio
+   git clone https://github.com/suminonchik/pulse-dlp.git
+   cd pulse-dlp
    ```
 
 2. Install frontend dependencies:
@@ -59,7 +59,7 @@ Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `yt-dlp
    npm run dist
    ```
 
-The output binary `yt-dlp-Studio.exe` (~1.2 MB) will be generated in the project root and `dist/`.
+The output binary `Pulse-DLP.exe` (~1.2 MB) will be generated in the project root and `dist/`.
 
 ## License
 

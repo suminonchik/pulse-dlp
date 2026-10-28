@@ -8,6 +8,7 @@ dist/
 dist-electron/
 dist-ssr/
 build/win-unpacked/
+Pulse-DLP.exe
 yt-dlp-Studio.exe
 *.exe
 

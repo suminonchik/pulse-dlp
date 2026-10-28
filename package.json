@@ -1,8 +1,8 @@
 {
-  "name": "yt-dlp-studio",
+  "name": "pulse-dlp",
   "version": "0.2.2",
   "private": true,
-  "description": "Frosted-glass Electron UI for yt-dlp",
+  "description": "Lightweight native desktop GUI for yt-dlp",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k -n vite,electron -c gray,white \"vite\" \"npm:electron:dev\"",
@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json",
     "dist": "powershell -NoProfile -ExecutionPolicy Bypass -File native-host/build-native.ps1",
     "dist:electron": "npm run build && electron-builder",
-    "start": "yt-dlp-Studio.exe",
+    "start": "Pulse-DLP.exe",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
   "dependencies": {
@@ -37,8 +37,8 @@
     "wait-on": "^8.0.1"
   },
   "build": {
-    "appId": "com.suminonchik.ytdlp",
-    "productName": "yt-dlp Studio",
+    "appId": "com.suminonchik.pulsedlp",
+    "productName": "Pulse DLP",
     "icon": "build/icon.ico",
     "compression": "normal",
     "files": [
@@ -58,7 +58,7 @@
       ]
     },
     "portable": {
-      "artifactName": "yt-dlp-Studio-Portable.exe",
+      "artifactName": "Pulse-DLP-Portable.exe",
       "splashImage": null
     },
     "extraResources": [
