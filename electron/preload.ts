@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 export interface PlaylistEntryPreview {
   index: number;
@@ -62,6 +62,14 @@ export interface SaveThumbnailResult {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  platform: process.platform,
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),
   close: () => ipcRenderer.send('window:close'),

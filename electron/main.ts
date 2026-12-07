@@ -8,45 +8,146 @@ import {
   shell,
   type Rectangle,
 } from 'electron';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
+
+app.setName('pulse-dlp');
+
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+  app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations');
+}
 
 let win: BrowserWindow | null = null;
 let restoreBounds: Rectangle | null = null;
 let currentDownloadProcess: ChildProcess | null = null;
 let metadataProcess: ChildProcess | null = null;
+const activeTempBatchFiles = new Set<string>();
+
+function cleanupTempFiles(files: Iterable<string>) {
+  for (const f of files) {
+    activeTempBatchFiles.delete(f);
+    try {
+      if (f && fs.existsSync(f)) fs.unlinkSync(f);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+}
 
 function setMaximized(w: BrowserWindow, value: boolean) {
-  if (value && !restoreBounds) {
-    restoreBounds = w.getBounds();
-    w.setBounds(screen.getDisplayMatching(restoreBounds).workArea);
-  } else if (!value && restoreBounds) {
-    w.setBounds(restoreBounds);
-    restoreBounds = null;
+  if (process.platform === 'win32') {
+    if (value && !restoreBounds) {
+      restoreBounds = w.getBounds();
+      w.setBounds(screen.getDisplayMatching(restoreBounds).workArea);
+    } else if (!value && restoreBounds) {
+      w.setBounds(restoreBounds);
+      restoreBounds = null;
+    }
+    w.webContents.send('window:maximized', !!restoreBounds);
+    return;
   }
-  w.webContents.send('window:maximized', !!restoreBounds);
+
+  if (value) {
+    if (!w.isMaximized()) w.maximize();
+  } else {
+    if (w.isMaximized()) w.unmaximize();
+  }
+  w.webContents.send('window:maximized', w.isMaximized());
 }
 
-function getBinariesDir(): string {
+function isWindowMaximized(w: BrowserWindow): boolean {
+  return process.platform === 'win32' ? !!restoreBounds : w.isMaximized();
+}
+
+function isExecutableFile(filePath: string): boolean {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (process.platform !== 'win32') {
+      fs.accessSync(filePath, fs.constants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface ResolvedBinary {
+  found: boolean;
+  path: string;
+  dir?: string;
+}
+
+function resolveBinary(name: 'yt-dlp' | 'ffmpeg'): ResolvedBinary {
+  const isWin = process.platform === 'win32';
+  const fileNames = isWin
+    ? [`${name}.exe`]
+    : name === 'yt-dlp'
+      ? ['yt-dlp', 'yt-dlp_linux']
+      : ['ffmpeg'];
+
+  const searchDirs: string[] = [];
   if (app.isPackaged) {
-    return process.resourcesPath;
+    searchDirs.push(process.resourcesPath);
   }
-  return process.cwd();
+  searchDirs.push(
+    process.cwd(),
+    app.getAppPath(),
+    path.dirname(process.execPath),
+  );
+
+  if (!isWin) {
+    searchDirs.push(
+      path.join(os.homedir(), '.local', 'bin'),
+      '/usr/local/bin',
+      '/usr/bin',
+      '/bin',
+    );
+  }
+
+  const pathEnv = process.env.PATH || '';
+  for (const entry of pathEnv.split(path.delimiter)) {
+    if (entry && !searchDirs.includes(entry)) {
+      searchDirs.push(entry);
+    }
+  }
+
+  for (const dir of searchDirs) {
+    for (const fileName of fileNames) {
+      const candidate = path.join(dir, fileName);
+      if (isExecutableFile(candidate)) {
+        return { found: true, path: candidate, dir };
+      }
+    }
+  }
+
+  return { found: false, path: isWin ? `${name}.exe` : name };
 }
 
-function getBinaryPath(binaryName: string): string {
-  return path.join(getBinariesDir(), binaryName);
+function formatMissingYtDlpMessage(): string {
+  if (process.platform === 'linux') {
+    return 'yt-dlp не найден. Установите пакет (Arch/CachyOS: sudo pacman -S yt-dlp) или поместите исполняемый файл yt-dlp в папку приложения.';
+  }
+  return 'yt-dlp.exe не найден рядом с приложением или в PATH.';
 }
 
 function getIconPath(): string | undefined {
-  const candidates = [
-    path.join(process.cwd(), 'build', 'icon.ico'),
-    path.join(app.getAppPath(), 'build', 'icon.ico'),
-    path.join(__dirname, '../build/icon.ico'),
+  const preferred = process.platform === 'win32' ? ['icon.ico', 'icon.png'] : ['icon.png', 'icon.ico'];
+  const baseDirs = [
+    ...(app.isPackaged ? [process.resourcesPath] : []),
+    path.join(process.cwd(), 'build'),
+    path.join(app.getAppPath(), 'build'),
+    path.join(__dirname, '../build'),
   ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+  for (const file of preferred) {
+    for (const dir of baseDirs) {
+      const candidate = path.join(dir, file);
+      if (fs.existsSync(candidate)) return candidate;
+    }
   }
   return undefined;
 }
@@ -129,7 +230,24 @@ function killProcessTree(proc: ChildProcess) {
       proc.kill('SIGKILL');
     }
   } else {
-    proc.kill('SIGTERM');
+    try {
+      process.kill(-proc.pid, 'SIGTERM');
+    } catch {
+      try {
+        proc.kill('SIGTERM');
+      } catch {
+        // already exited
+      }
+    }
+    const pid = proc.pid;
+    setTimeout(() => {
+      try {
+        process.kill(-pid, 0);
+        process.kill(-pid, 'SIGKILL');
+      } catch {
+        // process group already terminated
+      }
+    }, 1500);
   }
 }
 
@@ -146,21 +264,67 @@ function setTaskbarProgress(value: number, mode: 'normal' | 'indeterminate' | 'e
   }
 }
 
+const MAX_BATCH_FILE_BYTES = 10 * 1024 * 1024;
+
+function isSafeHttpUrl(rawLine: string): boolean {
+  const line = rawLine.trim();
+  if (!line || line.startsWith('-')) return false;
+  if (/[\s\x00-\x1F\x7F"'`<>]/.test(line)) return false;
+  if (!/^https?:\/\//i.test(line)) return false;
+  try {
+    const parsed = new URL(line);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function extractSafeBatchUrls(filePath: string): { urls: string[]; ignoredCount: number } | null {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile() || stat.size > MAX_BATCH_FILE_BYTES) return null;
+
+  const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+  const lines = raw.split(/[\r\n]+/);
+  const urls: string[] = [];
+  let ignoredCount = 0;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith(';')) continue;
+    if (isSafeHttpUrl(line)) {
+      urls.push(line);
+    } else {
+      ignoredCount++;
+    }
+  }
+
+  return { urls, ignoredCount };
+}
+
+function createSanitizedBatchFile(filePath: string): string {
+  const parsed = extractSafeBatchUrls(filePath);
+  if (!parsed) {
+    throw new Error('Не удалось прочитать .txt файл со списком ссылок');
+  }
+  if (parsed.urls.length === 0) {
+    throw new Error('В выбранном .txt файле не найдено безопасных http/https ссылок');
+  }
+  const tmpPath = path.join(os.tmpdir(), `pulse-dlp-batch-${crypto.randomUUID()}.txt`);
+  fs.writeFileSync(tmpPath, parsed.urls.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 });
+  activeTempBatchFiles.add(tmpPath);
+  return tmpPath;
+}
+
 function inspectBatchFileContent(filePath: string) {
   try {
-    if (!filePath || !fs.existsSync(filePath)) return null;
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const urls = raw
-      .split(/[\r\n]+/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0 && !line.startsWith('#') && /^https?:\/\/\S+/i.test(line));
+    const parsed = extractSafeBatchUrls(filePath);
+    if (!parsed) return null;
     return {
       path: filePath,
       name: path.basename(filePath),
-      count: urls.length,
-      sampleUrls: urls.slice(0, 4),
+      count: parsed.urls.length,
+      sampleUrls: parsed.urls.slice(0, 4),
     };
   } catch {
     return null;
@@ -175,8 +339,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280,
     height: 860,
-    minWidth: 1020,
-    minHeight: 760,
+    minWidth: 480,
+    minHeight: 500,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -206,8 +370,17 @@ function createWindow() {
   }
 
   win.on('focus', () => {
-    win?.flashFrame(false);
+    try {
+      win?.flashFrame(false);
+    } catch {
+      // ignore on WMs that don't support flashFrame
+    }
   });
+
+  if (process.platform !== 'win32') {
+    win.on('maximize', () => win?.webContents.send('window:maximized', true));
+    win.on('unmaximize', () => win?.webContents.send('window:maximized', false));
+  }
 
   win.on('closed', () => {
     win = null;
@@ -218,7 +391,7 @@ function createWindow() {
 ipcMain.on('window:minimize', (e) => BrowserWindow.fromWebContents(e.sender)?.minimize());
 ipcMain.on('window:maximize', (e) => {
   const w = BrowserWindow.fromWebContents(e.sender);
-  if (w) setMaximized(w, !restoreBounds);
+  if (w) setMaximized(w, !isWindowMaximized(w));
 });
 ipcMain.on('window:close', (e) => BrowserWindow.fromWebContents(e.sender)?.close());
 
@@ -233,8 +406,20 @@ ipcMain.handle('clipboard:read-text', () => {
 });
 
 /* ── System Paths, Dialogs & Shell IPC ───────────────── */
+function getSafeDownloadsDir(): string {
+  try {
+    const dir = app.getPath('downloads');
+    if (dir && fs.existsSync(dir)) return dir;
+  } catch {
+    // fallback below
+  }
+  const fallback = path.join(os.homedir(), 'Downloads');
+  if (fs.existsSync(fallback)) return fallback;
+  return os.homedir();
+}
+
 ipcMain.handle('system:get-downloads-dir', () => {
-  return app.getPath('downloads');
+  return getSafeDownloadsDir();
 });
 
 ipcMain.handle('system:select-directory', async (_e, currentDir?: string) => {
@@ -242,7 +427,7 @@ ipcMain.handle('system:select-directory', async (_e, currentDir?: string) => {
   try {
     const res = await dialog.showOpenDialog(win, {
       title: 'Выберите папку для сохранения загрузок',
-      defaultPath: currentDir && fs.existsSync(currentDir) ? currentDir : app.getPath('downloads'),
+      defaultPath: currentDir && fs.existsSync(currentDir) ? currentDir : getSafeDownloadsDir(),
       properties: ['openDirectory', 'createDirectory'],
     });
     if (res.canceled || res.filePaths.length === 0) return null;
@@ -258,7 +443,7 @@ ipcMain.handle('system:select-batch-file', async () => {
   try {
     const res = await dialog.showOpenDialog(win, {
       title: 'Выберите .txt файл со списком ссылок',
-      defaultPath: app.getPath('downloads'),
+      defaultPath: getSafeDownloadsDir(),
       filters: [{ name: 'Текстовые файлы (.txt)', extensions: ['txt'] }],
       properties: ['openFile'],
     });
@@ -281,6 +466,8 @@ const FORBIDDEN_FLAG_PREFIXES = [
   '--config-location',
   '--load-info-json',
   '--alias',
+  '--plugin-dirs',
+  '--plugin-dir',
 ];
 
 const EXECUTABLE_EXTENSIONS = new Set([
@@ -302,28 +489,109 @@ const EXECUTABLE_EXTENSIONS = new Set([
   '.pif',
   '.hta',
   '.jar',
+  '.sh',
+  '.appimage',
+  '.run',
+  '.bin',
+  '.desktop',
 ]);
 
-function sanitizeYtDlpArgs(rawArgs: string[]): string[] {
-  if (!Array.isArray(rawArgs)) return [];
-  const safe: string[] = [];
-  for (let i = 0; i < rawArgs.length; i++) {
-    const arg = String(rawArgs[i] || '').trim();
-    if (!arg) continue;
-    const lower = arg.toLowerCase();
+const FLAGS_WITH_VALUE = new Set([
+  '--proxy',
+  '-f',
+  '--format',
+  '--merge-output-format',
+  '--audio-format',
+  '--audio-quality',
+  '--concurrent-fragments',
+  '--sponsorblock-remove',
+  '-o',
+  '--output',
+  '--encoding',
+  '--ffmpeg-location',
+]);
 
-    const isForbidden = FORBIDDEN_FLAG_PREFIXES.some(
-      (prefix) => lower === prefix || lower.startsWith(`${prefix}=`),
-    );
-    if (isForbidden) {
-      if (!arg.includes('=')) {
-        i++; // skip associated command argument
+function sanitizeYtDlpArgs(rawArgs: string[]): { safeArgs: string[]; tempFiles: string[] } {
+  if (!Array.isArray(rawArgs)) return { safeArgs: [], tempFiles: [] };
+  const safeArgs: string[] = [];
+  const tempFiles: string[] = [];
+  const positionalUrls: string[] = [];
+
+  try {
+    for (let i = 0; i < rawArgs.length; i++) {
+      const arg = String(rawArgs[i] || '').trim();
+      if (!arg) continue;
+      const lower = arg.toLowerCase();
+
+      const isForbidden = FORBIDDEN_FLAG_PREFIXES.some(
+        (prefix) => lower === prefix || lower.startsWith(`${prefix}=`),
+      );
+      if (isForbidden) {
+        if (!arg.includes('=')) {
+          i++; // skip associated command argument
+        }
+        continue;
       }
-      continue;
+
+      // Intercept batch-file flags in all forms (--batch-file, -a, --batch-file=..., -a=..., -a<path>)
+      let batchFilePath: string | null = null;
+      if (lower === '--batch-file' || lower === '-a') {
+        batchFilePath = i + 1 < rawArgs.length ? String(rawArgs[++i] || '').trim() : '';
+      } else if (lower.startsWith('--batch-file=')) {
+        batchFilePath = arg.slice('--batch-file='.length).trim();
+      } else if (lower.startsWith('-a=')) {
+        batchFilePath = arg.slice('-a='.length).trim();
+      } else if (lower.startsWith('-a') && arg.length > 2) {
+        batchFilePath = arg.slice(2).trim();
+      }
+
+      if (batchFilePath !== null) {
+        const sanitizedBatchPath = createSanitizedBatchFile(batchFilePath);
+        tempFiles.push(sanitizedBatchPath);
+        safeArgs.push('--batch-file', sanitizedBatchPath);
+        continue;
+      }
+
+      // Keep flag + its value paired intact (e.g. --proxy http://127.0.0.1:8080)
+      if (FLAGS_WITH_VALUE.has(lower)) {
+        if (i + 1 < rawArgs.length) {
+          const val = String(rawArgs[++i] || '').trim();
+          if (val) safeArgs.push(arg, val);
+        }
+        continue;
+      }
+
+      // Handle explicit end-of-options '--'
+      if (arg === '--') {
+        for (let j = i + 1; j < rawArgs.length; j++) {
+          const rem = String(rawArgs[j] || '').trim();
+          if (isSafeHttpUrl(rem)) {
+            positionalUrls.push(rem);
+          }
+        }
+        break;
+      }
+
+      // Separate positional URLs so they are always placed after '--'
+      if (!arg.startsWith('-')) {
+        if (isSafeHttpUrl(arg)) {
+          positionalUrls.push(arg);
+        }
+        continue;
+      }
+
+      safeArgs.push(arg);
     }
-    safe.push(arg);
+
+    if (positionalUrls.length > 0) {
+      safeArgs.push('--', ...positionalUrls);
+    }
+
+    return { safeArgs, tempFiles };
+  } catch (err) {
+    cleanupTempFiles(tempFiles);
+    throw err;
   }
-  return safe;
 }
 
 ipcMain.handle('system:open-path', async (_e, targetPath: string, fallbackDir?: string) => {
@@ -361,7 +629,7 @@ ipcMain.handle('system:open-path', async (_e, targetPath: string, fallbackDir?: 
       return true;
     }
 
-    await shell.openPath(app.getPath('downloads'));
+    await shell.openPath(getSafeDownloadsDir());
     return true;
   } catch (err) {
     console.error('Failed to open path:', err);
@@ -389,7 +657,7 @@ ipcMain.handle(
       }
 
       const dir =
-        outputDir && fs.existsSync(outputDir) ? outputDir : app.getPath('downloads');
+        outputDir && fs.existsSync(outputDir) ? outputDir : getSafeDownloadsDir();
       const safeTitle = sanitizeFileName(title || 'Thumbnail');
 
       // Upgrade YouTube thumbnail to maxresdefault if possible
@@ -452,8 +720,14 @@ ipcMain.handle(
     }
 
     const cleanUrl = url.trim();
-    const binary = getBinaryPath('yt-dlp.exe');
-    const binariesDir = getBinariesDir();
+    if (!isSafeHttpUrl(cleanUrl)) {
+      return { success: false, error: 'Некорректный или небезопасный URL' };
+    }
+    const ytdlp = resolveBinary('yt-dlp');
+    if (!ytdlp.found) {
+      return { success: false, error: formatMissingYtDlpMessage() };
+    }
+    const ffmpeg = resolveBinary('ffmpeg');
 
     if (metadataProcess) {
       killProcessTree(metadataProcess);
@@ -464,11 +738,13 @@ ipcMain.handle(
       const args: string[] = [
         '--encoding',
         'utf-8',
-        '--ffmpeg-location',
-        binariesDir,
-        '--dump-single-json',
-        '--no-warnings',
       ];
+
+      if (ffmpeg.found && ffmpeg.dir) {
+        args.push('--ffmpeg-location', ffmpeg.dir);
+      }
+
+      args.push('--dump-single-json', '--no-warnings');
 
       if (options?.proxy && options.proxy.trim()) {
         args.push('--proxy', options.proxy.trim());
@@ -480,10 +756,11 @@ ipcMain.handle(
         args.push('--no-playlist');
       }
 
-      args.push(cleanUrl);
+      args.push('--', cleanUrl);
 
-      const proc = spawn(binary, args, {
+      const proc = spawn(ytdlp.path, args, {
         windowsHide: true,
+        detached: process.platform !== 'win32',
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
       });
       metadataProcess = proc;
@@ -501,6 +778,11 @@ ipcMain.handle(
 
       proc.on('error', (err) => {
         if (metadataProcess === proc) metadataProcess = null;
+        const errno = (err as NodeJS.ErrnoException).code;
+        if (errno === 'ENOENT') {
+          resolve({ success: false, error: formatMissingYtDlpMessage() });
+          return;
+        }
         resolve({ success: false, error: `Не удалось запустить yt-dlp: ${err.message}` });
       });
 
@@ -611,18 +893,31 @@ ipcMain.handle('ytdlp:start-download', (e, args: string[]) => {
     currentDownloadProcess = null;
   }
 
-  const binary = getBinaryPath('yt-dlp.exe');
-  const binariesDir = getBinariesDir();
+  const ytdlp = resolveBinary('yt-dlp');
+  if (!ytdlp.found) {
+    return { started: false, error: formatMissingYtDlpMessage() };
+  }
+  const ffmpeg = resolveBinary('ffmpeg');
   const webContents = e.sender;
 
+  let tempFiles: string[] = [];
+
   try {
-    // Sanitize incoming arguments against forbidden execution flags
-    const safeUserArgs = sanitizeYtDlpArgs(args);
+    // Sanitize incoming arguments and materialize safe temporary batch files
+    const sanitized = sanitizeYtDlpArgs(args);
+    tempFiles = sanitized.tempFiles;
 
     // Pass --encoding utf-8 so Cyrillic filenames in stdout are never garbled
-    const finalArgs = ['--encoding', 'utf-8', '--ffmpeg-location', binariesDir, '--newline', ...safeUserArgs];
-    const proc = spawn(binary, finalArgs, {
+    const finalArgs = [
+      '--encoding',
+      'utf-8',
+      ...(ffmpeg.found && ffmpeg.dir ? ['--ffmpeg-location', ffmpeg.dir] : []),
+      '--newline',
+      ...sanitized.safeArgs,
+    ];
+    const proc = spawn(ytdlp.path, finalArgs, {
       windowsHide: true,
+      detached: process.platform !== 'win32',
       env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
     });
     currentDownloadProcess = proc;
@@ -652,7 +947,7 @@ ipcMain.handle('ytdlp:start-download', (e, args: string[]) => {
     const alreadyDownloadedRegex = /\[download\]\s+(.+)\s+has already been downloaded/;
 
     proc.stdout.on('data', (chunk) => {
-      const text = lineRemainder + chunk.toString();
+      const text = lineRemainder + chunk.toString('utf8');
       const lines = text.split(/[\r\n]+/);
       lineRemainder = lines.pop() || '';
 
@@ -794,26 +1089,33 @@ ipcMain.handle('ytdlp:start-download', (e, args: string[]) => {
     });
 
     proc.stderr.on('data', (chunk) => {
-      stderrBuffer += chunk.toString();
+      stderrBuffer += chunk.toString('utf8');
     });
 
     proc.on('error', (err) => {
+      cleanupTempFiles(tempFiles);
       if (currentDownloadProcess === proc) currentDownloadProcess = null;
       setTaskbarProgress(1, 'error');
       setTimeout(() => setTaskbarProgress(-1, 'none'), 3500);
+      const errno = (err as NodeJS.ErrnoException).code;
       webContents.send('ytdlp:completed', {
         success: false,
-        error: `Ошибка запуска yt-dlp: ${err.message}`,
+        error: errno === 'ENOENT' ? formatMissingYtDlpMessage() : `Ошибка запуска yt-dlp: ${err.message}`,
       });
     });
 
     proc.on('close', (code) => {
+      cleanupTempFiles(tempFiles);
       if (currentDownloadProcess === proc) currentDownloadProcess = null;
 
       if (code === 0) {
         setTaskbarProgress(-1, 'none');
         if (win && !win.isDestroyed() && !win.isFocused()) {
-          win.flashFrame(true);
+          try {
+            win.flashFrame(true);
+          } catch {
+            // ignore on WMs that don't support flashFrame
+          }
         }
         webContents.send('ytdlp:completed', {
           success: true,
@@ -832,6 +1134,7 @@ ipcMain.handle('ytdlp:start-download', (e, args: string[]) => {
 
     return { started: true };
   } catch (err: unknown) {
+    cleanupTempFiles(tempFiles);
     setTaskbarProgress(-1, 'none');
     const errorMsg = err instanceof Error ? err.message : 'Неизвестная ошибка запуска';
     return { started: false, error: errorMsg };
@@ -849,6 +1152,18 @@ ipcMain.handle('ytdlp:cancel-download', () => {
 });
 
 /* ── App Lifecycle ───────────────────────────────────── */
+app.on('before-quit', () => {
+  if (currentDownloadProcess) {
+    killProcessTree(currentDownloadProcess);
+    currentDownloadProcess = null;
+  }
+  if (metadataProcess) {
+    killProcessTree(metadataProcess);
+    metadataProcess = null;
+  }
+  cleanupTempFiles([...activeTempBatchFiles]);
+});
+
 app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => {

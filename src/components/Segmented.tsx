@@ -17,14 +17,17 @@ interface Props<T extends string> {
   value: T;
   onChange: (v: T) => void;
   size?: 'sm' | 'md';
+  layout?: boolean | 'position' | 'size';
   className?: string;
 }
 
 /** M3 segmented button with a fluid, spring-driven active pill. */
-export function Segmented<T extends string>({ group, options, value, onChange, size = 'md', className }: Props<T>) {
+export function Segmented<T extends string>({ group, options, value, onChange, size = 'md', layout, className }: Props<T>) {
   return (
     <LayoutGroup id={group}>
-      <div
+      <motion.div
+        layout={layout}
+        transition={spring}
         className={cn(
           'no-drag bevel relative flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1',
           className,
@@ -42,8 +45,8 @@ export function Segmented<T extends string>({ group, options, value, onChange, s
               whileTap={o.disabled ? undefined : { scale: 0.94 }}
               transition={spring}
               className={cn(
-                'relative flex-1 whitespace-nowrap rounded-full font-medium transition-colors duration-200',
-                size === 'sm' ? 'px-3.5 py-1.5 text-[13px]' : 'px-4 py-2 text-sm',
+                'relative min-w-0 flex-1 whitespace-nowrap rounded-full font-medium transition-colors duration-200',
+                size === 'sm' ? 'px-2.5 py-1.5 text-xs sm:px-3.5 sm:text-[13px]' : 'px-2.5 py-2 text-xs sm:px-4 sm:text-sm',
                 active
                   ? 'text-white'
                   : o.disabled
@@ -65,7 +68,7 @@ export function Segmented<T extends string>({ group, options, value, onChange, s
             </motion.button>
           );
         })}
-      </div>
+      </motion.div>
     </LayoutGroup>
   );
 }

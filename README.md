@@ -1,40 +1,58 @@
 # Pulse DLP
 
-A lightweight Windows desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp), built with React and a native C# / WebView2 host instead of Electron.
+A lightweight cross-platform desktop GUI for [yt-dlp](https://github.com/yt-dlp/yt-dlp), built with React, Tailwind CSS, and Framer Motion — powered by a native C# / WebView2 host on Windows and an Electron host optimized for Linux (Wayland & X11).
 
 ![Pulse DLP Preview](preview.png)
 
 ## Overview
 
-Most modern desktop wrappers rely on Electron, which bundles an entire Chromium browser and Node.js runtime into the application package (~130-150 MB binary, 200+ MB idle RAM).
+Most modern desktop wrappers rely solely on bundling a full browser runtime everywhere.
 
-Pulse DLP takes a different approach:
-- Frontend: React 18, Tailwind CSS, Framer Motion.
-- Host: A lightweight C# wrapper compiled against the system .NET Framework 4.8 and Microsoft Edge WebView2 runtime.
-- Web assets and loader libraries are embedded directly into the executable and served in-memory.
-- Result: **~1.2 MB single executable**, ~12 MB idle working set, instant startup.
+Pulse DLP pairs one shared React frontend with the best host for each OS:
+- **Frontend**: React 18, Tailwind CSS, Framer Motion (responsive layout for both floating windows and tiling window managers).
+- **Windows Host**: A lightweight C# wrapper compiled against .NET Framework 4.8 and Microsoft Edge WebView2 (`~1.2 MB` single executable, ~12 MB idle RAM).
+- **Linux Host**: Cross-platform Electron wrapper with native Wayland/X11 Ozone support (`run-linux.sh`, `build-linux.sh`, and `.desktop` menu integration via `install-desktop.sh`).
 
 ## Features
 
-- Mode switching: Single video, playlist, and batch text file import.
+- Mode switching: Single video, playlist, and sanitized `.txt` batch file import (validates `http`/`https` URLs to block CLI flag injection).
 - Automatic audio detection: URLs from YouTube Music, SoundCloud, Spotify, or Bandcamp automatically configure audio extraction.
 - Presets:
-  - Video: 2160p (4K), 1440p (QHD), 1080p60, 720p, 480p
+  - Video: 2160p (4K), 1440p (QHD), 1080p60
   - Audio: MP3 (320 kbps), FLAC (lossless), Opus (native stream)
 - Multi-fragment accelerated downloading (`--concurrent-fragments`).
 - SponsorBlock integration for skipping sponsored segments and intros.
 - Thumbnail extraction and direct high-resolution image downloads.
-- Windows taskbar progress bar via `ITaskbarList3`.
-- Frameless window with custom rounded clipping and smooth dragging.
+- Windows taskbar progress bar via `ITaskbarList3` and Electron taskbar progress support.
+- Frameless window with custom rounded clipping, smooth spring animations, and responsive tiling WM support.
 - Multi-language interface: English, Ukrainian, Russian.
 
 ## Getting Started
 
-### Pre-built Binary
+### Windows (Pre-built Binary)
 Download the latest portable archive from [Releases](https://github.com/suminonchik/pulse-dlp/releases).
 Ensure `yt-dlp.exe` and `ffmpeg.exe` are placed in the same directory as `Pulse-DLP.exe`.
 
-### Building from Source
+### Linux (Arch / CachyOS)
+1. Install runtime dependencies:
+   ```bash
+   sudo pacman -S yt-dlp ffmpeg electron
+   ```
+   *(Optional, for development/rebuilding via npm: `sudo pacman -S nodejs npm`)*
+2. Launch directly via Electron:
+   ```bash
+   ./run-linux.sh
+   ```
+3. Add Pulse DLP to the Linux application menu:
+   ```bash
+   ./install-desktop.sh
+   ```
+4. To rebuild the frontend and Electron main/preload without global `npm` (uses system `electron` or `node`):
+   ```bash
+   ./build-linux.sh
+   ```
+
+### Building from Source (Windows Native Host)
 
 #### Prerequisites
 - Windows 10 / 11 (x64)

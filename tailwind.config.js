@@ -21,7 +21,7 @@ module.exports = {
         'm3-lg': 'var(--md-sys-shape-corner-large)',
       },
       fontFamily: {
-        sans: ['"Segoe UI Variable Display"', '"Segoe UI"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['"Segoe UI Variable Display"', '"Segoe UI"', 'Inter', '"Noto Sans"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'ui-monospace', 'monospace'],
       },
     },

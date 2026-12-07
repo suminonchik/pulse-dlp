@@ -283,6 +283,7 @@ namespace PulseDlp
         private Process _currentDownloadProcess;
         private Process _metadataProcess;
         private readonly object _processLock = new object();
+        private readonly HashSet<string> _activeTempBatchFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         protected override CreateParams CreateParams
         {
@@ -301,7 +302,25 @@ namespace PulseDlp
             "--config-locations",
             "--config-location",
             "--load-info-json",
-            "--alias"
+            "--alias",
+            "--plugin-dirs",
+            "--plugin-dir"
+        };
+
+        private static readonly HashSet<string> FlagsWithValue = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "--proxy",
+            "-f",
+            "--format",
+            "--merge-output-format",
+            "--audio-format",
+            "--audio-quality",
+            "--concurrent-fragments",
+            "--sponsorblock-remove",
+            "-o",
+            "--output",
+            "--encoding",
+            "--ffmpeg-location"
         };
 
         public MainForm()
@@ -991,23 +1010,102 @@ namespace PulseDlp
             return null;
         }
 
+        private const long MaxBatchFileBytes = 10L * 1024L * 1024L;
+
+        private static bool IsSafeHttpUrl(string rawLine)
+        {
+            if (string.IsNullOrWhiteSpace(rawLine)) return false;
+            string line = rawLine.Trim();
+            if (line.StartsWith("-", StringComparison.Ordinal)) return false;
+
+            foreach (char c in line)
+            {
+                if (char.IsWhiteSpace(c) || c < 0x20 || c == 0x7F ||
+                    c == '"' || c == '\'' || c == '`' || c == '<' || c == '>')
+                {
+                    return false;
+                }
+            }
+
+            if (!line.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !line.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            Uri uri;
+            if (!Uri.TryCreate(line, UriKind.Absolute, out uri)) return false;
+            return (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+                   !string.IsNullOrEmpty(uri.Host);
+        }
+
+        private static List<string> ExtractSafeBatchUrls(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return null;
+            var fi = new FileInfo(filePath);
+            if (fi.Length > MaxBatchFileBytes) return null;
+
+            string raw = File.ReadAllText(filePath, Encoding.UTF8);
+            if (raw.Length > 0 && raw[0] == '\uFEFF') raw = raw.Substring(1);
+            string[] lines = raw.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var urls = new List<string>();
+            foreach (string rawLine in lines)
+            {
+                string trimmed = rawLine.Trim();
+                if (trimmed.Length == 0 || trimmed.StartsWith("#") || trimmed.StartsWith(";")) continue;
+                if (IsSafeHttpUrl(trimmed))
+                {
+                    urls.Add(trimmed);
+                }
+            }
+            return urls;
+        }
+
+        private string CreateSanitizedBatchFile(string filePath)
+        {
+            List<string> urls = ExtractSafeBatchUrls(filePath);
+            if (urls == null)
+            {
+                throw new InvalidOperationException("Не удалось прочитать .txt файл со списком ссылок");
+            }
+            if (urls.Count == 0)
+            {
+                throw new InvalidOperationException("В выбранном .txt файле не найдено безопасных http/https ссылок");
+            }
+
+            string tmpPath = Path.Combine(Path.GetTempPath(), "pulse-dlp-batch-" + Guid.NewGuid().ToString("N") + ".txt");
+            File.WriteAllText(tmpPath, string.Join("\n", urls) + "\n", new UTF8Encoding(false));
+            lock (_processLock)
+            {
+                _activeTempBatchFiles.Add(tmpPath);
+            }
+            return tmpPath;
+        }
+
+        private void CleanupTempFiles(IEnumerable<string> files)
+        {
+            if (files == null) return;
+            foreach (string f in files)
+            {
+                if (string.IsNullOrEmpty(f)) continue;
+                lock (_processLock)
+                {
+                    _activeTempBatchFiles.Remove(f);
+                }
+                try
+                {
+                    if (File.Exists(f)) File.Delete(f);
+                }
+                catch { }
+            }
+        }
+
         private static object InspectBatchFileContent(string filePath)
         {
             try
             {
-                if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return null;
-                string raw = File.ReadAllText(filePath, Encoding.UTF8);
-                string[] lines = raw.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                var urls = new List<string>();
-                foreach (string line in lines)
-                {
-                    string trimmed = line.Trim();
-                    if (trimmed.Length == 0 || trimmed.StartsWith("#")) continue;
-                    if (Regex.IsMatch(trimmed, @"^https?://\S+", RegexOptions.IgnoreCase))
-                    {
-                        urls.Add(trimmed);
-                    }
-                }
+                List<string> urls = ExtractSafeBatchUrls(filePath);
+                if (urls == null) return null;
 
                 return new Dictionary<string, object>
                 {
@@ -1190,6 +1288,7 @@ namespace PulseDlp
 
         private void OnFormClosingCleanup(object sender, FormClosingEventArgs e)
         {
+            string[] tempCopy;
             lock (_processLock)
             {
                 if (_currentDownloadProcess != null)
@@ -1202,7 +1301,9 @@ namespace PulseDlp
                     KillProcessTree(_metadataProcess);
                     _metadataProcess = null;
                 }
+                tempCopy = _activeTempBatchFiles.ToArray();
             }
+            CleanupTempFiles(tempCopy);
         }
 
         private static string QuoteArg(string arg)
@@ -1257,30 +1358,112 @@ namespace PulseDlp
             return string.Join(" ", args.Select(QuoteArg));
         }
 
-        private static List<string> SanitizeYtDlpArgs(string[] rawArgs)
+        private List<string> SanitizeYtDlpArgs(string[] rawArgs, out List<string> tempFiles)
         {
             var safe = new List<string>();
+            tempFiles = new List<string>();
             if (rawArgs == null) return safe;
 
-            for (int i = 0; i < rawArgs.Length; i++)
-            {
-                string arg = (rawArgs[i] != null ? rawArgs[i] : string.Empty).Trim();
-                if (string.IsNullOrEmpty(arg)) continue;
-                string lower = arg.ToLowerInvariant();
+            var positionalUrls = new List<string>();
 
-                bool isForbidden = ForbiddenFlagPrefixes.Any(
-                    prefix => lower == prefix || lower.StartsWith(prefix + "=", StringComparison.Ordinal));
-                if (isForbidden)
+            try
+            {
+                for (int i = 0; i < rawArgs.Length; i++)
                 {
-                    if (!arg.Contains("="))
+                    string arg = (rawArgs[i] != null ? rawArgs[i] : string.Empty).Trim();
+                    if (string.IsNullOrEmpty(arg)) continue;
+                    string lower = arg.ToLowerInvariant();
+
+                    bool isForbidden = ForbiddenFlagPrefixes.Any(
+                        prefix => lower == prefix || lower.StartsWith(prefix + "=", StringComparison.Ordinal));
+                    if (isForbidden)
                     {
-                        i++;
+                        if (!arg.Contains("="))
+                        {
+                            i++;
+                        }
+                        continue;
                     }
-                    continue;
+
+                    string batchFilePath = null;
+                    if (lower == "--batch-file" || lower == "-a")
+                    {
+                        batchFilePath = (i + 1 < rawArgs.Length && rawArgs[i + 1] != null) ? rawArgs[++i].Trim() : string.Empty;
+                    }
+                    else if (lower.StartsWith("--batch-file=", StringComparison.Ordinal))
+                    {
+                        batchFilePath = arg.Substring("--batch-file=".Length).Trim();
+                    }
+                    else if (lower.StartsWith("-a=", StringComparison.Ordinal))
+                    {
+                        batchFilePath = arg.Substring("-a=".Length).Trim();
+                    }
+                    else if (lower.StartsWith("-a", StringComparison.Ordinal) && arg.Length > 2)
+                    {
+                        batchFilePath = arg.Substring(2).Trim();
+                    }
+
+                    if (batchFilePath != null)
+                    {
+                        string sanitizedBatchPath = CreateSanitizedBatchFile(batchFilePath);
+                        tempFiles.Add(sanitizedBatchPath);
+                        safe.Add("--batch-file");
+                        safe.Add(sanitizedBatchPath);
+                        continue;
+                    }
+
+                    if (FlagsWithValue.Contains(lower))
+                    {
+                        if (i + 1 < rawArgs.Length && rawArgs[i + 1] != null)
+                        {
+                            string val = rawArgs[++i].Trim();
+                            if (!string.IsNullOrEmpty(val))
+                            {
+                                safe.Add(arg);
+                                safe.Add(val);
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (arg == "--")
+                    {
+                        for (int j = i + 1; j < rawArgs.Length; j++)
+                        {
+                            string rem = rawArgs[j] != null ? rawArgs[j].Trim() : string.Empty;
+                            if (IsSafeHttpUrl(rem))
+                            {
+                                positionalUrls.Add(rem);
+                            }
+                        }
+                        break;
+                    }
+
+                    if (!arg.StartsWith("-", StringComparison.Ordinal))
+                    {
+                        if (IsSafeHttpUrl(arg))
+                        {
+                            positionalUrls.Add(arg);
+                        }
+                        continue;
+                    }
+
+                    safe.Add(arg);
                 }
-                safe.Add(arg);
+
+                if (positionalUrls.Count > 0)
+                {
+                    safe.Add("--");
+                    safe.AddRange(positionalUrls);
+                }
+
+                return safe;
             }
-            return safe;
+            catch
+            {
+                CleanupTempFiles(tempFiles);
+                throw;
+            }
         }
 
         private static string SanitizeFileName(string name)
@@ -1494,6 +1677,14 @@ namespace PulseDlp
             }
 
             string cleanUrl = url.Trim();
+            if (!IsSafeHttpUrl(cleanUrl))
+            {
+                return Task.FromResult<object>(new Dictionary<string, object>
+                {
+                    { "success", false },
+                    { "error", "Некорректный или небезопасный URL" }
+                });
+            }
             string binary = GetBinaryPath("yt-dlp.exe");
             string binariesDir = GetBinariesDir();
 
@@ -1538,6 +1729,7 @@ namespace PulseDlp
                         args.Add("--no-playlist");
                     }
 
+                    args.Add("--");
                     args.Add(cleanUrl);
 
                     var psi = new ProcessStartInfo(binary, JoinArgs(args))
@@ -1748,9 +1940,11 @@ namespace PulseDlp
             string binary = GetBinaryPath("yt-dlp.exe");
             string binariesDir = GetBinariesDir();
 
+            List<string> tempFiles = null;
+
             try
             {
-                List<string> safeUserArgs = SanitizeYtDlpArgs(rawArgs);
+                List<string> safeUserArgs = SanitizeYtDlpArgs(rawArgs, out tempFiles);
                 var finalArgs = new List<string>
                 {
                     "--encoding", "utf-8",
@@ -1983,6 +2177,7 @@ namespace PulseDlp
 
                 proc.Exited += (s, ev) =>
                 {
+                    CleanupTempFiles(tempFiles);
                     bool isCurrent;
                     lock (_processLock)
                     {
@@ -2048,6 +2243,7 @@ namespace PulseDlp
             }
             catch (Exception ex)
             {
+                CleanupTempFiles(tempFiles);
                 SetTaskbarProgress(-1, "none");
                 return new Dictionary<string, object>
                 {

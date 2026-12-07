@@ -63,6 +63,8 @@ export interface SaveThumbnailResult {
 }
 
 export interface ElectronAPI {
+  platform?: string;
+  getPathForFile?: (file: File) => string;
   minimize: () => void;
   maximize: () => void;
   close: () => void;

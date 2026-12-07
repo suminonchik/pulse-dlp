@@ -40,7 +40,11 @@ export function useRealDownload(): DownloadEngine {
     if (!window.electronAPI) return;
 
     const unbindProgress = window.electronAPI.onDownloadProgress((p: DownloadProgress) => {
-      if (p.streamStage === 'Склейка FFmpeg' || p.streamStage === 'Извлечение аудио') {
+      if (
+        p.streamStage === 'Склейка FFmpeg' ||
+        p.streamStage === 'Извлечение аудио' ||
+        p.streamStage === 'Конвертация аудио'
+      ) {
         setPhase('merging');
       } else {
         setPhase((prev) => (prev === 'idle' || prev === 'probing' ? 'downloading' : prev));

@@ -152,7 +152,7 @@ export const DICTIONARY: Record<Lang, Translations> = {
         label: 'Папка:',
         defaultName: 'Системна папка Завантаження',
         change: 'Змінити',
-        openTitle: 'Відкрити папку в Провіднику',
+        openTitle: 'Відкрити папку завантажень',
       },
     },
     progress: {
@@ -258,7 +258,7 @@ export const DICTIONARY: Record<Lang, Translations> = {
         label: 'Folder:',
         defaultName: 'System Downloads folder',
         change: 'Change',
-        openTitle: 'Open folder in Explorer',
+        openTitle: 'Open downloads folder',
       },
     },
     progress: {
@@ -364,7 +364,7 @@ export const DICTIONARY: Record<Lang, Translations> = {
         label: 'Папка:',
         defaultName: 'Системная папка Загрузки',
         change: 'Изменить',
-        openTitle: 'Открыть папку в Проводнике',
+        openTitle: 'Открыть папку загрузок',
       },
     },
     progress: {

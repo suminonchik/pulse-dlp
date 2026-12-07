@@ -211,28 +211,28 @@ function FeatureChip({
   return (
     <motion.button
       type="button"
-      layout
+      layout="position"
       transition={spring}
       {...tactile}
       onClick={onToggle}
       className={cn(
-        'no-drag bevel flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
+        'no-drag bevel flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors',
         active
           ? 'border-white/25 bg-white/15 text-white shadow-[0_0_20px_-6px_rgba(255,255,255,0.25)]'
           : 'border-white/10 bg-white/[0.04] text-silver hover:bg-white/[0.08] hover:text-white',
       )}
     >
-      <span className={cn('shrink-0', active ? 'text-white' : 'text-muted')}>{icon}</span>
+      <span className={cn('mr-1.5 shrink-0', active ? 'text-white' : 'text-muted')}>{icon}</span>
       <span className="whitespace-nowrap">{label}</span>
-      <AnimatePresence initial={false} mode="popLayout">
+      <AnimatePresence initial={false}>
         {active && (
           <motion.span
             key="check"
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
+            initial={{ scale: 0, width: 0, marginLeft: 0, opacity: 0 }}
+            animate={{ scale: 1, width: 16, marginLeft: 6, opacity: 1 }}
+            exit={{ scale: 0, width: 0, marginLeft: 0, opacity: 0 }}
             transition={spring}
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white text-black"
+            className="flex h-4 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-black"
           >
             <Check size={10} strokeWidth={3} />
           </motion.span>
@@ -258,7 +258,7 @@ function QualityGrid({
   const preferred = stream === 'audio' ? 'audio' : 'video';
   return (
     <LayoutGroup id="quality">
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
         {PRESETS.map((p) => {
           const active = p.id === value;
           const isVideoPreset = p.kind === 'video';
@@ -371,12 +371,13 @@ export function ConfigCard({
     <section className="glass flex flex-col justify-between gap-3.5 rounded-[26px] p-5">
       <div className="flex flex-col gap-2">
         <div className="label">{t.config.streamTypeLabel}</div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Segmented<StreamType>
             group="stream"
+            layout
             value={stream}
             onChange={onStream}
-            className="flex-1"
+            className="max-w-full flex-1"
             options={[
               {
                 value: 'av',
@@ -402,6 +403,7 @@ export function ConfigCard({
                 initial={{ opacity: 0, scale: 0.85, x: 10 }}
                 animate={{ opacity: 1, scale: 1, x: 0 }}
                 exit={{ opacity: 0, scale: 0.85, x: 10 }}
+                transition={spring}
               >
                 <ContainerSelect value={container} onChange={onContainer} />
               </motion.div>

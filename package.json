@@ -1,6 +1,6 @@
 {
   "name": "pulse-dlp",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "description": "Lightweight native desktop GUI for yt-dlp",
   "main": "dist-electron/main.js",
@@ -11,7 +11,11 @@
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.electron.json",
     "dist": "powershell -NoProfile -ExecutionPolicy Bypass -File native-host/build-native.ps1",
     "dist:electron": "npm run build && electron-builder",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:win": "npm run build && electron-builder --win",
     "start": "Pulse-DLP.exe",
+    "start:linux": "bash ./run-linux.sh",
+    "install:desktop": "bash ./install-desktop.sh",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
   "dependencies": {
@@ -48,6 +52,10 @@
     ],
     "win": {
       "icon": "build/icon.ico",
+      "extraResources": [
+        "yt-dlp.exe",
+        "ffmpeg.exe"
+      ],
       "target": [
         {
           "target": "portable",
@@ -61,9 +69,24 @@
       "artifactName": "Pulse-DLP-Portable.exe",
       "splashImage": null
     },
-    "extraResources": [
-      "yt-dlp.exe",
-      "ffmpeg.exe"
-    ]
+    "linux": {
+      "icon": "build/icon.png",
+      "executableName": "pulse-dlp",
+      "category": "AudioVideo",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
   }
 }

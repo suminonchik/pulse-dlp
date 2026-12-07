@@ -11,11 +11,16 @@ build/win-unpacked/
 Pulse-DLP.exe
 yt-dlp-Studio.exe
 *.exe
+*.AppImage
 
 # Large 3rd-party binaries (downloaded separately or via releases)
 ffmpeg.exe
 yt-dlp.exe
 ffprobe.exe
+/ffmpeg
+/yt-dlp
+/yt-dlp_linux
+/ffprobe
 
 # Local backups & archives
 *.zip

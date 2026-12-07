@@ -182,11 +182,16 @@ export function buildArgs(c: DownloadConfig): string[] {
   if (c.mode === 'single') a.push('--no-playlist');
   if (c.mode === 'playlist') a.push('--yes-playlist');
 
-  const cleanOutputDir = c.outputDir ? c.outputDir.replace(/\\+$/, '') : '';
+  const cleanOutputDir = c.outputDir ? c.outputDir.replace(/[\\/]+$/, '') : '';
+  const isWindowsPath =
+    (typeof window !== 'undefined' && window.electronAPI?.platform === 'win32') ||
+    /^[A-Za-z]:/.test(cleanOutputDir) ||
+    cleanOutputDir.includes('\\');
+  const sep = isWindowsPath ? '\\' : '/';
   const outTemplate = cleanOutputDir
     ? c.mode === 'playlist'
-      ? `${cleanOutputDir}\\%(playlist_title)s\\%(playlist_index)02d - %(title)s.%(ext)s`
-      : `${cleanOutputDir}\\%(title)s.%(ext)s`
+      ? `${cleanOutputDir}${sep}%(playlist_title)s${sep}%(playlist_index)02d - %(title)s.%(ext)s`
+      : `${cleanOutputDir}${sep}%(title)s.%(ext)s`
     : '%(title)s.%(ext)s';
   a.push('-o', outTemplate);
 

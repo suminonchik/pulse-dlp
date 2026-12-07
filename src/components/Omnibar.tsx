@@ -73,7 +73,7 @@ function Thumb({ meta, outputDir }: { meta: VideoMetadata; outputDir: string }) 
   };
 
   return (
-    <div className="group/thumb relative aspect-video w-[184px] shrink-0 overflow-hidden rounded-[16px] border border-white/10 bg-gradient-to-br from-neutral-700/60 via-neutral-900 to-black">
+    <div className="group/thumb relative aspect-video w-[132px] shrink-0 overflow-hidden rounded-[16px] border border-white/10 bg-gradient-to-br from-neutral-700/60 via-neutral-900 to-black sm:w-[184px]">
       {meta.thumbnail && !broken ? (
         <img
           src={meta.thumbnail}
@@ -271,9 +271,10 @@ export function Omnibar({
     const files = e.dataTransfer?.files;
     if (files && files.length > 0) {
       const file = files[0] as File & { path?: string };
-      if (file.path && /\.txt$/i.test(file.path)) {
+      const filePath = window.electronAPI?.getPathForFile?.(file) || file.path || '';
+      if (filePath && /\.txt$/i.test(filePath)) {
         if (mode !== 'batch' && onModeChange) onModeChange('batch');
-        onUrl(file.path);
+        onUrl(filePath);
         return;
       }
     }
@@ -292,9 +293,7 @@ export function Omnibar({
       : null;
 
   return (
-    <motion.div
-      layout
-      transition={spring}
+    <div
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -318,7 +317,7 @@ export function Omnibar({
       </AnimatePresence>
 
       <div className="flex items-center gap-2">
-        <div className="bevel group flex h-[52px] flex-1 items-center gap-3 rounded-full border border-white/10 bg-white/[0.04] pl-4 pr-2 transition-colors focus-within:border-white/25 focus-within:bg-white/[0.07]">
+        <div className="bevel group flex h-[48px] min-w-0 flex-1 items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] pl-3.5 pr-2 transition-colors focus-within:border-white/25 focus-within:bg-white/[0.07] sm:h-[52px] sm:gap-3 sm:pl-4">
           {mode === 'batch' ? (
             <FileText size={17} className="shrink-0 text-white/80" />
           ) : mode === 'playlist' ? (
@@ -361,10 +360,10 @@ export function Omnibar({
               exit={{ opacity: 0, scale: 0.85, x: 10 }}
               {...tactile}
               onClick={handleSelectBatchFile}
-              className="no-drag bevel flex h-[52px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 text-sm font-medium text-white hover:bg-white/15"
+              className="no-drag bevel flex h-[48px] shrink-0 items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3.5 text-sm font-medium text-white hover:bg-white/15 sm:h-[52px] sm:px-4"
             >
               <FolderSearch size={16} />
-              {t.omnibar.selectTxt}
+              <span className="hidden sm:inline">{t.omnibar.selectTxt}</span>
             </motion.button>
           )}
         </AnimatePresence>
@@ -375,14 +374,14 @@ export function Omnibar({
           onClick={handlePaste}
           title={clipboardReadyUrl ? t.omnibar.pasteNewUrlTitle(clipboardReadyUrl) : t.omnibar.pasteTitle}
           className={cn(
-            'no-drag bevel relative flex h-[52px] items-center gap-2 rounded-full border px-5 text-sm font-medium text-white transition-colors',
+            'no-drag bevel relative flex h-[48px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium text-white transition-colors sm:h-[52px] sm:px-5',
             clipboardReadyUrl
               ? 'border-white/35 bg-white/20 shadow-[0_0_24px_-6px_rgba(255,255,255,0.4)]'
               : 'border-white/15 bg-white/10 hover:bg-white/15',
           )}
         >
           <ClipboardPaste size={16} />
-          <span>{t.omnibar.paste}</span>
+          <span className="hidden min-[520px]:inline">{t.omnibar.paste}</span>
           {clipboardReadyUrl && (
             <span className="h-2 w-2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)]" />
           )}
@@ -493,6 +492,6 @@ export function Omnibar({
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

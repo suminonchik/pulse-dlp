@@ -90,7 +90,12 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (!outputDir && window.electronAPI?.getDownloadsDir) {
+    const platform = window.electronAPI?.platform;
+    const isMismatchedPath =
+      (platform === 'win32' && outputDir.startsWith('/')) ||
+      (platform && platform !== 'win32' && (/^[A-Za-z]:[\\/]/.test(outputDir) || outputDir.startsWith('\\\\')));
+
+    if ((!outputDir || isMismatchedPath) && window.electronAPI?.getDownloadsDir) {
       window.electronAPI.getDownloadsDir().then((dir) => {
         if (dir) setOutputDir(dir);
       });
@@ -230,9 +235,9 @@ export default function App() {
             onMaximizedChange={setMaximized}
           />
 
-          <main className="min-h-0 flex-1 overflow-hidden px-6 pb-1 pt-0.5">
-            <div className="mx-auto flex h-full max-w-6xl flex-col justify-center gap-3.5">
-              <motion.div layout transition={spring} className="flex shrink-0 flex-col">
+          <main className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-2 pt-0.5 sm:px-6">
+            <div className="mx-auto flex min-h-full max-w-6xl flex-col justify-center gap-3.5">
+              <motion.div layout="position" transition={spring} className="flex shrink-0 flex-col">
                 <AnimatePresence initial={false}>
                   {!hasInput && (
                     <motion.div
@@ -243,7 +248,7 @@ export default function App() {
                       transition={spring}
                       className="overflow-hidden pb-2 text-center"
                     >
-                      <h1 className="text-[28px] font-semibold tracking-tight text-white">
+                      <h1 className="text-[22px] font-semibold tracking-tight text-white sm:text-[28px]">
                         {t.hero.title}
                       </h1>
                       <p className="mt-0.5 text-xs text-muted">
@@ -269,7 +274,7 @@ export default function App() {
                 />
               </motion.div>
 
-              <motion.div layout transition={spring} className="grid min-h-0 grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+              <motion.div layout="position" transition={spring} className="grid min-h-0 grid-cols-1 gap-4 min-[880px]:grid-cols-[1.35fr_1fr]">
                 <ConfigCard
                   stream={stream}
                   onStream={changeStream}
