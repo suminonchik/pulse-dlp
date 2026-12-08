@@ -3,6 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "description": "Lightweight native desktop GUI for yt-dlp",
+  "author": "suminonchik <suminonchik@users.noreply.github.com>",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k -n vite,electron -c gray,white \"vite\" \"npm:electron:dev\"",
@@ -72,6 +73,8 @@
     "linux": {
       "icon": "build/icon.png",
       "executableName": "pulse-dlp",
+      "maintainer": "suminonchik <suminonchik@users.noreply.github.com>",
+      "artifactName": "Pulse-DLP-${version}-linux-${arch}.${ext}",
       "category": "AudioVideo",
       "target": [
         {
